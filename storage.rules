@@ -1,0 +1,37 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDocPath() {
+      return /databases/(default)/documents/users/$(request.auth.uid);
+    }
+
+    function userDocExists() {
+      return signedIn() && exists(userDocPath());
+    }
+
+    function role() {
+      return userDocExists() ? get(userDocPath()).data.role : null;
+    }
+
+    function isAdminOrOffice() {
+      return userDocExists() && (
+        role() in ['admin', 'office', 'ADMIN', 'OFFICE', 'Admin', 'Office']
+      );
+    }
+
+    // Branding uploads (your code uses company/logo.png and company/icon.png)
+    match /company/{allPaths=**} {
+      allow read: if signedIn();
+      allow write: if isAdminOrOffice();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

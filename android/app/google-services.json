@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "178720962664",
+    "project_id": "mellan-tsms",
+    "storage_bucket": "mellan-tsms.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:178720962664:android:2a2ab3f7f75af81b3ee3dd",
+        "android_client_info": {
+          "package_name": "com.example.mellan_tsms"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBu3GUxUz3wpGf74vyxYGIwahInEKvMA_w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
