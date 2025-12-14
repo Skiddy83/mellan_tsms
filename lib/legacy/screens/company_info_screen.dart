@@ -71,9 +71,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() {
-          _loading = false;
-        });
+        setState(() => _loading = false);
       }
     }
   }
@@ -81,9 +79,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
   Future<void> _saveCompanyInfo() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() {
-      _saving = true;
-    });
+    setState(() => _saving = true);
 
     try {
       await FirebaseFirestore.instance
@@ -112,17 +108,21 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
         );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _saving = false;
-        });
-      }
+      if (mounted) setState(() => _saving = false);
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Image upload helpers (web-safe: NO dart:io, only Uint8List / XFile)
-  // ---------------------------------------------------------------------------
+  // Save URLs to Firestore immediately after upload (so preview works even after refresh)
+  Future<void> _saveBrandingUrls() async {
+    await FirebaseFirestore.instance
+        .collection('settings')
+        .doc('company')
+        .set({
+      'logoUrl': _logoUrl,
+      'iconUrl': _iconUrl,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
 
   Future<void> _pickAndUploadLogo() async {
     await _pickAndUploadImage(
@@ -146,7 +146,6 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
     required void Function(String) onUrlSaved,
   }) async {
     final picker = ImagePicker();
-
     try {
       final picked = await picker.pickImage(
         source: ImageSource.gallery,
@@ -154,26 +153,20 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
         maxHeight: 1024,
         imageQuality: 80,
       );
-
       if (picked == null) return;
 
-      // Read bytes from the selected file – works for web & mobile
       Uint8List bytes = await picked.readAsBytes();
 
-      setState(() {
-        onUploadingFlag(true);
-      });
+      setState(() => onUploadingFlag(true));
 
-      final ref =
-      FirebaseStorage.instance.ref().child(storagePath);
-
-      // Upload raw bytes (web-safe)
+      final ref = FirebaseStorage.instance.ref().child(storagePath);
       final task = ref.putData(
         bytes,
         SettableMetadata(contentType: 'image/png'),
       );
 
-      await task;
+      await task.whenComplete(() {});
+
       final url = await ref.getDownloadURL();
 
       setState(() {
@@ -181,15 +174,19 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
         onUploadingFlag(false);
       });
 
+      await _saveBrandingUrls(); // Save URL to Firestore immediately
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Image uploaded successfully')),
         );
       }
+
+      // Small delay to give Firebase time to make the image available
+      await Future.delayed(const Duration(seconds: 2));
+      if (mounted) setState(() {}); // Force rebuild preview
     } catch (e) {
-      setState(() {
-        onUploadingFlag(false);
-      });
+      setState(() => onUploadingFlag(false));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error uploading image: $e')),
@@ -197,10 +194,6 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
       }
     }
   }
-
-  // ---------------------------------------------------------------------------
-  // UI
-  // ---------------------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
@@ -219,10 +212,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
             children: [
               const Text(
                 'Company Details',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -231,8 +221,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
                   labelText: 'Company Name',
                   border: OutlineInputBorder(),
                 ),
-                validator: (v) =>
-                v == null || v.trim().isEmpty ? 'Required' : null,
+                validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
               ),
               const SizedBox(height: 10),
               TextFormField(
@@ -272,10 +261,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
               const SizedBox(height: 12),
               const Text(
                 'Branding',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
               const SizedBox(height: 8),
               _buildLogoRow(),
@@ -290,9 +276,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
                       ? const SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                    ),
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   )
                       : const Icon(Icons.save),
                   label: Text(_saving ? 'Saving...' : 'Save'),
@@ -406,15 +390,19 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
         width: size * 2,
         height: size,
         fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) {
+        loadingBuilder: (context, child, loadingProgress) {
+          if (loadingProgress == null) return child;
+          return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+        },
+        errorBuilder: (context, error, stackTrace) {
           return Container(
             width: size * 2,
             height: size,
             color: Colors.grey.shade200,
             alignment: Alignment.center,
             child: const Text(
-              'Error loading image',
-              style: TextStyle(fontSize: 11, color: Colors.red),
+              'Still loading...',
+              style: TextStyle(fontSize: 11, color: Colors.black54),
             ),
           );
         },

@@ -3,7 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 // Adjust this import if your path/name is different
-import 'new_banking_screen.dart';
+import 'package:mellan_tsms/legacy/screens/new_banking_screen.dart';
 
 class BankingScreen extends StatefulWidget {
   const BankingScreen({super.key});

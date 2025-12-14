@@ -3,16 +3,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 // Adjust this import if your path/name is different
-import 'new_trip_screen.dart';
+import 'package:mellan_tsms/legacy/screens/new_expense_screen.dart';
 
-class TripsScreen extends StatefulWidget {
-  const TripsScreen({super.key});
+class ExpensesScreen extends StatefulWidget {
+  const ExpensesScreen({super.key});
 
   @override
-  State<TripsScreen> createState() => _TripsScreenState();
+  State<ExpensesScreen> createState() => _ExpensesScreenState();
 }
 
-class _TripsScreenState extends State<TripsScreen> {
+class _ExpensesScreenState extends State<ExpensesScreen> {
   bool _loadingContext = true;
   String? _role;
   String? _driverId;
@@ -20,8 +20,9 @@ class _TripsScreenState extends State<TripsScreen> {
 
   // Filters
   DateTime? _filterDate;
-  final TextEditingController _filterItemController = TextEditingController();
-  final TextEditingController _filterLocationController =
+  final TextEditingController _filterCategoryController =
+  TextEditingController();
+  final TextEditingController _filterDescriptionController =
   TextEditingController();
 
   @override
@@ -32,8 +33,8 @@ class _TripsScreenState extends State<TripsScreen> {
 
   @override
   void dispose() {
-    _filterItemController.dispose();
-    _filterLocationController.dispose();
+    _filterCategoryController.dispose();
+    _filterDescriptionController.dispose();
     super.dispose();
   }
 
@@ -81,7 +82,7 @@ class _TripsScreenState extends State<TripsScreen> {
         _loadingContext = false;
       });
     } catch (e) {
-      debugPrint('Error loading user context in TripsScreen: $e');
+      debugPrint('Error loading user context in ExpensesScreen: $e');
       setState(() {
         _role = 'driver';
         _driverId = null;
@@ -108,8 +109,8 @@ class _TripsScreenState extends State<TripsScreen> {
 
   bool _matchesFilters(Map<String, dynamic> data) {
     final date = _readDate(data['date']);
-    final typeOfGoods = (data['typeOfGoods'] ?? '') as String;
-    final deliveryLocation = (data['deliveryLocation'] ?? '') as String;
+    final category = (data['category'] ?? '') as String;
+    final description = (data['description'] ?? '') as String;
 
     // Date filter
     if (_filterDate != null && date != null) {
@@ -118,18 +119,18 @@ class _TripsScreenState extends State<TripsScreen> {
       }
     }
 
-    // Item filter (type of goods)
-    final itemFilter = _filterItemController.text.trim().toLowerCase();
-    if (itemFilter.isNotEmpty) {
-      if (!typeOfGoods.toLowerCase().contains(itemFilter)) {
+    // Category filter
+    final catFilter = _filterCategoryController.text.trim().toLowerCase();
+    if (catFilter.isNotEmpty) {
+      if (!category.toLowerCase().contains(catFilter)) {
         return false;
       }
     }
 
-    // Location filter
-    final locFilter = _filterLocationController.text.trim().toLowerCase();
-    if (locFilter.isNotEmpty) {
-      if (!deliveryLocation.toLowerCase().contains(locFilter)) {
+    // Description filter
+    final descFilter = _filterDescriptionController.text.trim().toLowerCase();
+    if (descFilter.isNotEmpty) {
+      if (!description.toLowerCase().contains(descFilter)) {
         return false;
       }
     }
@@ -156,8 +157,8 @@ class _TripsScreenState extends State<TripsScreen> {
   void _clearFilters() {
     setState(() {
       _filterDate = null;
-      _filterItemController.clear();
-      _filterLocationController.clear();
+      _filterCategoryController.clear();
+      _filterDescriptionController.clear();
     });
   }
 
@@ -172,16 +173,15 @@ class _TripsScreenState extends State<TripsScreen> {
     final role = _role ?? 'driver';
     final isDriver = role == 'driver';
 
-    // IMPORTANT: no orderBy here to avoid composite index requirement
-    Query tripsQuery = FirebaseFirestore.instance.collection('trips');
+    Query expensesQuery = FirebaseFirestore.instance.collection('expenses');
 
     if (isDriver && _driverId != null) {
-      tripsQuery = tripsQuery.where('driverId', isEqualTo: _driverId);
+      expensesQuery = expensesQuery.where('driverId', isEqualTo: _driverId);
     }
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isDriver ? 'My Trips' : 'Trips'),
+        title: Text(isDriver ? 'My Expenses' : 'Expenses'),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(120),
           child: Padding(
@@ -195,24 +195,23 @@ class _TripsScreenState extends State<TripsScreen> {
         onPressed: () {
           Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => const NewTripScreen(),
+              builder: (_) => const NewExpenseScreen(),
             ),
           );
         },
         icon: const Icon(Icons.add),
-        label: const Text('Record Trip'),
+        label: const Text('Record Expense'),
       )
           : null,
       body: StreamBuilder<QuerySnapshot>(
-        stream: tripsQuery.snapshots(),
+        stream: expensesQuery.snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            // Show the actual Firestore error so we can see what's going on
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Text(
-                  'Error loading trips:\n${snapshot.error}',
+                  'Error loading expenses:\n${snapshot.error}',
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.red),
                 ),
@@ -226,7 +225,7 @@ class _TripsScreenState extends State<TripsScreen> {
           var docs = snapshot.data?.docs ?? [];
           if (docs.isEmpty) {
             return const Center(
-              child: Text('No trips recorded yet.'),
+              child: Text('No expenses recorded yet.'),
             );
           }
 
@@ -238,14 +237,16 @@ class _TripsScreenState extends State<TripsScreen> {
 
           if (docs.isEmpty) {
             return const Center(
-              child: Text('No trips match the selected filters.'),
+              child: Text('No expenses match the selected filters.'),
             );
           }
 
           // Sort by date descending
           docs.sort((a, b) {
-            final ad = _readDate((a.data() as Map<String, dynamic>)['date']);
-            final bd = _readDate((b.data() as Map<String, dynamic>)['date']);
+            final ad =
+            _readDate((a.data() as Map<String, dynamic>)['date']);
+            final bd =
+            _readDate((b.data() as Map<String, dynamic>)['date']);
             if (ad == null && bd == null) return 0;
             if (ad == null) return 1;
             if (bd == null) return -1;
@@ -260,63 +261,44 @@ class _TripsScreenState extends State<TripsScreen> {
               final data = doc.data() as Map<String, dynamic>;
 
               final date = _readDate(data['date']);
-
-              final tripNumber = data['tripNumber'];
-              final saleType = (data['saleType'] ?? '') as String;
-              final typeOfGoods = (data['typeOfGoods'] ?? '') as String;
-              final deliveryLocation =
-              (data['deliveryLocation'] ?? '') as String;
+              final category = (data['category'] ?? '') as String;
+              final description =
+              (data['description'] ?? '') as String;
+              final paidBy = (data['paidBy'] ?? '') as String;
               final vehicleReg = (data['vehicleReg'] ?? '') as String;
               final driverName = (data['driverName'] ?? '') as String;
 
-              final costRaw = data['costPrice'];
-              final salesRaw = data['salesPrice'];
+              final amountRaw = data['amount'];
+              final amount = amountRaw is num
+                  ? amountRaw.toDouble()
+                  : double.tryParse('$amountRaw') ?? 0;
 
-              final cost = costRaw is num
-                  ? costRaw.toDouble()
-                  : double.tryParse('$costRaw') ?? 0;
-              final sales = salesRaw is num
-                  ? salesRaw.toDouble()
-                  : double.tryParse('$salesRaw') ?? 0;
-              final margin = sales - cost;
-
-              final titleBuffer = StringBuffer();
-              if (tripNumber != null) {
-                titleBuffer.write('Trip $tripNumber');
-              } else {
-                titleBuffer.write('Trip');
-              }
-              if (typeOfGoods.isNotEmpty) {
-                titleBuffer.write(' • $typeOfGoods');
-              }
-              if (saleType.isNotEmpty) {
-                titleBuffer.write(' ($saleType)');
-              }
+              final title = category.isNotEmpty
+                  ? category
+                  : 'Expense';
 
               final subtitleLines = <String>[];
 
               if (date != null) {
                 subtitleLines.add('Date: ${_formatDate(date)}');
               }
+              subtitleLines.add('Amount: KES ${amount.toStringAsFixed(2)}');
               if (vehicleReg.isNotEmpty) {
                 subtitleLines.add('Vehicle: $vehicleReg');
-              }
-              if (deliveryLocation.isNotEmpty) {
-                subtitleLines.add('Location: $deliveryLocation');
               }
               if (!isDriver && driverName.isNotEmpty) {
                 subtitleLines.add('Driver: $driverName');
               }
-
-              subtitleLines.add(
-                'Sales: KES ${sales.toStringAsFixed(2)}   '
-                    'Cost: KES ${cost.toStringAsFixed(2)}   '
-                    'Margin: KES ${margin.toStringAsFixed(2)}',
-              );
+              if (paidBy.isNotEmpty) {
+                subtitleLines.add('Paid by: $paidBy');
+              }
+              if (description.isNotEmpty) {
+                subtitleLines.add('Description: $description');
+              }
 
               return ListTile(
                 title: Text(
-                  titleBuffer.toString(),
+                  title,
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: Text(subtitleLines.join('\n')),
@@ -350,8 +332,8 @@ class _TripsScreenState extends State<TripsScreen> {
               child: InkWell(
                 onTap: _pickFilterDate,
                 child: Container(
-                  padding:
-                  const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 8, vertical: 8),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: Colors.grey.shade400),
@@ -396,10 +378,10 @@ class _TripsScreenState extends State<TripsScreen> {
           children: [
             Expanded(
               child: TextField(
-                controller: _filterItemController,
+                controller: _filterCategoryController,
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
-                  hintText: 'Filter by item (goods)',
+                  hintText: 'Filter by category',
                   isDense: true,
                   border: OutlineInputBorder(),
                   contentPadding:
@@ -410,10 +392,10 @@ class _TripsScreenState extends State<TripsScreen> {
             const SizedBox(width: 8),
             Expanded(
               child: TextField(
-                controller: _filterLocationController,
+                controller: _filterDescriptionController,
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
-                  hintText: 'Filter by location',
+                  hintText: 'Filter by description',
                   isDense: true,
                   border: OutlineInputBorder(),
                   contentPadding:

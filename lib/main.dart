@@ -1,77 +1,55 @@
-
-
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-
 import 'firebase_options.dart';
+import 'app/app.dart';
 
+// ✅ If you have this file, uncomment the next line and the options block below.
+// import 'firebase_options.dart';
 
-// Adjust this import if your HomeScreen file is named differently
-import 'screens/home_screen.dart';
-import 'screens/login_screen.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
-
-// Must be a top-level function
-@pragma('vm:entry-point')
-Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // If needed, you can initialize Firebase again here
-  // and do background processing.
-}
-
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
   runApp(const MellanApp());
-}
 
-class MellanApp extends StatelessWidget {
-  const MellanApp({super.key});
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Mellan TSMS',
-      theme: ThemeData(
-        primarySwatch: Colors.red,
-        useMaterial3: true,
-      ),
-      home: const AuthGate(),
-      debugShowCheckedModeBanner: false,
-    );
-  }
-}
+  // Catch Flutter framework errors
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    debugPrint('FlutterError: ${details.exception}');
+  };
 
-class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
+  runZonedGuarded(() async {
+    try {
+      await Firebase.initializeApp(
+        // ✅ If you have firebase_options.dart, use this:
+        // options: DefaultFirebaseOptions.currentPlatform,
+      );
 
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
-      builder: (context, snapshot) {
-        // Still checking auth state
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(),
+      runApp(const MellanApp());
+    } catch (e, st) {
+      debugPrint('Firebase init failed: $e\n$st');
+
+      // Show an error UI instead of staying stuck on splash/logo
+      runApp(MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'Startup failed:\n$e\n\n'
+                    'Check Firebase initialization / firebase_options.dart',
+                textAlign: TextAlign.center,
+              ),
             ),
-          );
-        }
-
-        // Not logged in
-        if (!snapshot.hasData) {
-          return const LoginScreen();
-        }
-
-        // Logged in
-        return const HomeScreen();
-      },
-    );
-  }
+          ),
+        ),
+      ));
+    }
+  }, (e, st) {
+    debugPrint('Uncaught zone error: $e\n$st');
+  });
 }

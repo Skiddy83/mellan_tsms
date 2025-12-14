@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -27,30 +26,30 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    if (_formKey.currentState?.validate() != true) {
-      return;
-    }
+    if (_formKey.currentState?.validate() != true) return;
 
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
+    final password = _passwordController.text; // ✅ don't trim passwords
 
     try {
       if (_isLoginMode) {
-        // LOGIN
-        await FirebaseAuth.instance
-            .signInWithEmailAndPassword(email: email, password: password);
+        // ✅ LOGIN
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
       } else {
-        // REGISTER
+        // ✅ REGISTER
         if (_selectedRole == null || _selectedRole!.isEmpty) {
           throw Exception('Please select a role');
         }
 
-        final cred = await FirebaseAuth.instance
-            .createUserWithEmailAndPassword(email: email, password: password);
+        final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
 
         final uid = cred.user!.uid;
 
@@ -59,21 +58,23 @@ class _LoginScreenState extends State<LoginScreen> {
           'email': email,
           'role': _selectedRole,
           'createdAt': FieldValue.serverTimestamp(),
-          // Later we can link driverId here if this is a driver account
           'driverId': null,
         });
       }
 
       if (mounted) {
-        // AuthGate will automatically move us to HomeScreen
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(_isLoginMode
-                ? 'Login successful'
-                : 'Account created successfully'),
+            content: Text(
+              _isLoginMode ? 'Login successful' : 'Account created successfully',
+            ),
           ),
         );
       }
+
+      // ✅ IMPORTANT: NO navigation here.
+      // AuthGate listens to authStateChanges() and will show HomeScreen automatically.
+
     } on FirebaseAuthException catch (e) {
       String message = 'Authentication error';
       if (e.code == 'user-not-found') {
@@ -82,6 +83,8 @@ class _LoginScreenState extends State<LoginScreen> {
         message = 'Wrong password provided.';
       } else if (e.code == 'email-already-in-use') {
         message = 'An account already exists for that email.';
+      } else if (e.message != null && e.message!.isNotEmpty) {
+        message = e.message!;
       }
 
       if (mounted) {
@@ -96,11 +99,7 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -200,9 +199,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ],
                           initialValue: _selectedRole,
                           onChanged: (value) {
-                            setState(() {
-                              _selectedRole = value;
-                            });
+                            setState(() => _selectedRole = value);
                           },
                           validator: (value) {
                             if (!_isLoginMode &&
@@ -228,9 +225,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 8),
                       TextButton(
                         onPressed: () {
-                          setState(() {
-                            _isLoginMode = !_isLoginMode;
-                          });
+                          setState(() => _isLoginMode = !_isLoginMode);
                         },
                         child: Text(
                           _isLoginMode

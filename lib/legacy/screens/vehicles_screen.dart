@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import '../models/vehicle.dart';
-import 'new_vehicle_screen.dart';
+import 'package:mellan_tsms/models/vehicle.dart';
+import 'package:mellan_tsms/legacy/screens/new_vehicle_screen.dart';
 
 class VehiclesScreen extends StatefulWidget {
   const VehiclesScreen({super.key});

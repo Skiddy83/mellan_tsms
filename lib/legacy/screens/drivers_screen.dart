@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import '../models/driver.dart';
-import 'new_driver_screen.dart';
+import '../../models/driver.dart';
+import 'package:mellan_tsms/legacy/screens/new_driver_screen.dart';
 
 class DriversScreen extends StatefulWidget {
   const DriversScreen({super.key});

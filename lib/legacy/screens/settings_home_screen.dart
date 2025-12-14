@@ -3,9 +3,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'materials_settings_screen.dart';
-import 'expense_categories_settings_screen.dart';
-import 'bank_settings_screen.dart';
-import 'company_info_screen.dart';
+import 'package:mellan_tsms/legacy/screens/expense_categories_settings_screen.dart';
+import 'package:mellan_tsms/legacy/screens/bank_settings_screen.dart';
+import 'package:mellan_tsms/legacy/screens/company_info_screen.dart';
 
 
 class SettingsHomeScreen extends StatefulWidget {

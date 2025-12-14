@@ -3,16 +3,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 // Adjust this import if your path/name is different
-import 'new_expense_screen.dart';
+import 'package:mellan_tsms/legacy/screens/new_trip_screen.dart';
 
-class ExpensesScreen extends StatefulWidget {
-  const ExpensesScreen({super.key});
+class TripsScreen extends StatefulWidget {
+  const TripsScreen({super.key});
 
   @override
-  State<ExpensesScreen> createState() => _ExpensesScreenState();
+  State<TripsScreen> createState() => _TripsScreenState();
 }
 
-class _ExpensesScreenState extends State<ExpensesScreen> {
+class _TripsScreenState extends State<TripsScreen> {
   bool _loadingContext = true;
   String? _role;
   String? _driverId;
@@ -20,9 +20,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   // Filters
   DateTime? _filterDate;
-  final TextEditingController _filterCategoryController =
-  TextEditingController();
-  final TextEditingController _filterDescriptionController =
+  final TextEditingController _filterItemController = TextEditingController();
+  final TextEditingController _filterLocationController =
   TextEditingController();
 
   @override
@@ -33,8 +32,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   @override
   void dispose() {
-    _filterCategoryController.dispose();
-    _filterDescriptionController.dispose();
+    _filterItemController.dispose();
+    _filterLocationController.dispose();
     super.dispose();
   }
 
@@ -82,7 +81,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         _loadingContext = false;
       });
     } catch (e) {
-      debugPrint('Error loading user context in ExpensesScreen: $e');
+      debugPrint('Error loading user context in TripsScreen: $e');
       setState(() {
         _role = 'driver';
         _driverId = null;
@@ -109,8 +108,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   bool _matchesFilters(Map<String, dynamic> data) {
     final date = _readDate(data['date']);
-    final category = (data['category'] ?? '') as String;
-    final description = (data['description'] ?? '') as String;
+    final typeOfGoods = (data['typeOfGoods'] ?? '') as String;
+    final deliveryLocation = (data['deliveryLocation'] ?? '') as String;
 
     // Date filter
     if (_filterDate != null && date != null) {
@@ -119,18 +118,18 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       }
     }
 
-    // Category filter
-    final catFilter = _filterCategoryController.text.trim().toLowerCase();
-    if (catFilter.isNotEmpty) {
-      if (!category.toLowerCase().contains(catFilter)) {
+    // Item filter (type of goods)
+    final itemFilter = _filterItemController.text.trim().toLowerCase();
+    if (itemFilter.isNotEmpty) {
+      if (!typeOfGoods.toLowerCase().contains(itemFilter)) {
         return false;
       }
     }
 
-    // Description filter
-    final descFilter = _filterDescriptionController.text.trim().toLowerCase();
-    if (descFilter.isNotEmpty) {
-      if (!description.toLowerCase().contains(descFilter)) {
+    // Location filter
+    final locFilter = _filterLocationController.text.trim().toLowerCase();
+    if (locFilter.isNotEmpty) {
+      if (!deliveryLocation.toLowerCase().contains(locFilter)) {
         return false;
       }
     }
@@ -157,8 +156,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   void _clearFilters() {
     setState(() {
       _filterDate = null;
-      _filterCategoryController.clear();
-      _filterDescriptionController.clear();
+      _filterItemController.clear();
+      _filterLocationController.clear();
     });
   }
 
@@ -173,15 +172,16 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     final role = _role ?? 'driver';
     final isDriver = role == 'driver';
 
-    Query expensesQuery = FirebaseFirestore.instance.collection('expenses');
+    // IMPORTANT: no orderBy here to avoid composite index requirement
+    Query tripsQuery = FirebaseFirestore.instance.collection('trips');
 
     if (isDriver && _driverId != null) {
-      expensesQuery = expensesQuery.where('driverId', isEqualTo: _driverId);
+      tripsQuery = tripsQuery.where('driverId', isEqualTo: _driverId);
     }
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isDriver ? 'My Expenses' : 'Expenses'),
+        title: Text(isDriver ? 'My Trips' : 'Trips'),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(120),
           child: Padding(
@@ -195,23 +195,24 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         onPressed: () {
           Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => const NewExpenseScreen(),
+              builder: (_) => const NewTripScreen(),
             ),
           );
         },
         icon: const Icon(Icons.add),
-        label: const Text('Record Expense'),
+        label: const Text('Record Trip'),
       )
           : null,
       body: StreamBuilder<QuerySnapshot>(
-        stream: expensesQuery.snapshots(),
+        stream: tripsQuery.snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
+            // Show the actual Firestore error so we can see what's going on
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Text(
-                  'Error loading expenses:\n${snapshot.error}',
+                  'Error loading trips:\n${snapshot.error}',
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.red),
                 ),
@@ -225,7 +226,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           var docs = snapshot.data?.docs ?? [];
           if (docs.isEmpty) {
             return const Center(
-              child: Text('No expenses recorded yet.'),
+              child: Text('No trips recorded yet.'),
             );
           }
 
@@ -237,16 +238,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
           if (docs.isEmpty) {
             return const Center(
-              child: Text('No expenses match the selected filters.'),
+              child: Text('No trips match the selected filters.'),
             );
           }
 
           // Sort by date descending
           docs.sort((a, b) {
-            final ad =
-            _readDate((a.data() as Map<String, dynamic>)['date']);
-            final bd =
-            _readDate((b.data() as Map<String, dynamic>)['date']);
+            final ad = _readDate((a.data() as Map<String, dynamic>)['date']);
+            final bd = _readDate((b.data() as Map<String, dynamic>)['date']);
             if (ad == null && bd == null) return 0;
             if (ad == null) return 1;
             if (bd == null) return -1;
@@ -261,44 +260,63 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               final data = doc.data() as Map<String, dynamic>;
 
               final date = _readDate(data['date']);
-              final category = (data['category'] ?? '') as String;
-              final description =
-              (data['description'] ?? '') as String;
-              final paidBy = (data['paidBy'] ?? '') as String;
+
+              final tripNumber = data['tripNumber'];
+              final saleType = (data['saleType'] ?? '') as String;
+              final typeOfGoods = (data['typeOfGoods'] ?? '') as String;
+              final deliveryLocation =
+              (data['deliveryLocation'] ?? '') as String;
               final vehicleReg = (data['vehicleReg'] ?? '') as String;
               final driverName = (data['driverName'] ?? '') as String;
 
-              final amountRaw = data['amount'];
-              final amount = amountRaw is num
-                  ? amountRaw.toDouble()
-                  : double.tryParse('$amountRaw') ?? 0;
+              final costRaw = data['costPrice'];
+              final salesRaw = data['salesPrice'];
 
-              final title = category.isNotEmpty
-                  ? category
-                  : 'Expense';
+              final cost = costRaw is num
+                  ? costRaw.toDouble()
+                  : double.tryParse('$costRaw') ?? 0;
+              final sales = salesRaw is num
+                  ? salesRaw.toDouble()
+                  : double.tryParse('$salesRaw') ?? 0;
+              final margin = sales - cost;
+
+              final titleBuffer = StringBuffer();
+              if (tripNumber != null) {
+                titleBuffer.write('Trip $tripNumber');
+              } else {
+                titleBuffer.write('Trip');
+              }
+              if (typeOfGoods.isNotEmpty) {
+                titleBuffer.write(' • $typeOfGoods');
+              }
+              if (saleType.isNotEmpty) {
+                titleBuffer.write(' ($saleType)');
+              }
 
               final subtitleLines = <String>[];
 
               if (date != null) {
                 subtitleLines.add('Date: ${_formatDate(date)}');
               }
-              subtitleLines.add('Amount: KES ${amount.toStringAsFixed(2)}');
               if (vehicleReg.isNotEmpty) {
                 subtitleLines.add('Vehicle: $vehicleReg');
+              }
+              if (deliveryLocation.isNotEmpty) {
+                subtitleLines.add('Location: $deliveryLocation');
               }
               if (!isDriver && driverName.isNotEmpty) {
                 subtitleLines.add('Driver: $driverName');
               }
-              if (paidBy.isNotEmpty) {
-                subtitleLines.add('Paid by: $paidBy');
-              }
-              if (description.isNotEmpty) {
-                subtitleLines.add('Description: $description');
-              }
+
+              subtitleLines.add(
+                'Sales: KES ${sales.toStringAsFixed(2)}   '
+                    'Cost: KES ${cost.toStringAsFixed(2)}   '
+                    'Margin: KES ${margin.toStringAsFixed(2)}',
+              );
 
               return ListTile(
                 title: Text(
-                  title,
+                  titleBuffer.toString(),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: Text(subtitleLines.join('\n')),
@@ -332,8 +350,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               child: InkWell(
                 onTap: _pickFilterDate,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 8, vertical: 8),
+                  padding:
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: Colors.grey.shade400),
@@ -378,10 +396,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           children: [
             Expanded(
               child: TextField(
-                controller: _filterCategoryController,
+                controller: _filterItemController,
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
-                  hintText: 'Filter by category',
+                  hintText: 'Filter by item (goods)',
                   isDense: true,
                   border: OutlineInputBorder(),
                   contentPadding:
@@ -392,10 +410,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             const SizedBox(width: 8),
             Expanded(
               child: TextField(
-                controller: _filterDescriptionController,
+                controller: _filterLocationController,
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
-                  hintText: 'Filter by description',
+                  hintText: 'Filter by location',
                   isDense: true,
                   border: OutlineInputBorder(),
                   contentPadding:

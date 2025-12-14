@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import '../models/vehicle.dart';
+import 'package:mellan_tsms/models/vehicle.dart';
 
 
 class NewVehicleScreen extends StatefulWidget {
