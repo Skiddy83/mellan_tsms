@@ -25,6 +25,7 @@
     "indexes": "firestore.indexes.json"
   },
   "storage": {
+    "target": "default",
     "rules": "storage.rules"
   },
   "functions": [

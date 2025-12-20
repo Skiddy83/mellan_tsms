@@ -1,31 +1,138 @@
 rules_version = '2';
-service firebase.storage {
-  match /b/{bucket}/o {
+
+service cloud.firestore {
+  match /databases/{database}/documents {
 
     function signedIn() {
       return request.auth != null;
     }
 
-    function userDocExists() {
-      return signedIn()
-        && exists(/databases/(default)/documents/users/$(request.auth.uid));
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
     function role() {
-      return get(/databases/(default)/documents/users/$(request.auth.uid)).data.role;
+      return signedIn() && userDoc().role != null ? userDoc().role : 'driver';
     }
 
-    function isAdminOrOffice() {
-      return userDocExists() && (role() == 'admin' || role() == 'office');
+    function isAdmin() {
+      return signedIn() && role() == 'admin';
     }
 
-    // Your uploads are here: company/logo.png and company/icon.png
-    match /company/{allPaths=**} {
+    function isOffice() {
+      return signedIn() && (role() == 'office' || role() == 'accountant');
+    }
+
+    function isStaff() {
+      return signedIn() && (isAdmin() || isOffice());
+    }
+
+    function myDriverId() {
+      return signedIn() ? userDoc().driverId : null;
+    }
+
+    function isMyDriverDoc(driverDocId) {
+      return signedIn() && myDriverId() != null && driverDocId == myDriverId();
+    }
+
+    function matchesMyDriverId(data) {
+      return signedIn() && myDriverId() != null && data.driverId == myDriverId();
+    }
+
+    // -----------------------------
+    // USERS
+    // -----------------------------
+    match /users/{uid} {
+      allow read: if signedIn() && (uid == request.auth.uid || isStaff());
+
+      allow update: if signedIn() && (
+        isStaff() ||
+        (uid == request.auth.uid &&
+          request.resource.data.diff(resource.data).changedKeys()
+            .hasOnly(['fcmTokens', 'lastLoginAt', 'displayName'])
+        )
+      );
+
+      // ✅ Safer create: user can only create their own doc with matching uid field
+      allow create: if signedIn() && (
+        isStaff() ||
+        (uid == request.auth.uid && request.resource.data.uid == request.auth.uid)
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // -----------------------------
+    // DRIVERS
+    // -----------------------------
+    match /drivers/{driverId} {
+      allow read: if signedIn() && (isStaff() || isMyDriverDoc(driverId));
+      allow create, update, delete: if isStaff();
+    }
+
+    // -----------------------------
+    // TRIPS
+    // -----------------------------
+    match /trips/{docId} {
+      allow read: if signedIn() && (isStaff() || matchesMyDriverId(resource.data));
+
+      allow create: if signedIn() && (
+        isStaff() ||
+        (request.resource.data.driverId != null && matchesMyDriverId(request.resource.data))
+      );
+
+      allow update, delete: if signedIn() && (
+        isStaff() ||
+        (matchesMyDriverId(resource.data) && matchesMyDriverId(request.resource.data))
+      );
+    }
+
+    // -----------------------------
+    // EXPENSES
+    // -----------------------------
+    match /expenses/{docId} {
+      allow read: if signedIn() && (isStaff() || matchesMyDriverId(resource.data));
+
+      allow create: if signedIn() && (
+        isStaff() ||
+        (request.resource.data.driverId != null && matchesMyDriverId(request.resource.data))
+      );
+
+      allow update, delete: if signedIn() && (
+        isStaff() ||
+        (matchesMyDriverId(resource.data) && matchesMyDriverId(request.resource.data))
+      );
+    }
+
+    // -----------------------------
+    // BANKING
+    // -----------------------------
+    match /banking/{docId} {
+      allow read: if signedIn() && (isStaff() || matchesMyDriverId(resource.data));
+
+      allow create: if signedIn() && (
+        isStaff() ||
+        (request.resource.data.driverId != null && matchesMyDriverId(request.resource.data))
+      );
+
+      allow update, delete: if signedIn() && (
+        isStaff() ||
+        (matchesMyDriverId(resource.data) && matchesMyDriverId(request.resource.data))
+      );
+    }
+
+    // -----------------------------
+    // COMPANY BRANDING
+    // -----------------------------
+    match /companyBranding/{docId} {
       allow read: if signedIn();
-      allow write: if isAdminOrOffice();
+      allow write: if isAdmin();
     }
 
-    match /{allPaths=**} {
+    // -----------------------------
+    // DEFAULT DENY
+    // -----------------------------
+    match /{document=**} {
       allow read, write: if false;
     }
   }

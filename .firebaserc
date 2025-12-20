@@ -1,5 +1,15 @@
 {
   "projects": {
     "default": "mellan-tsms"
-  }
+  },
+  "targets": {
+    "mellan-tsms": {
+      "storage": {
+        "default": [
+          "mellan-tsms.firebasestorage.app"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }

@@ -1,4 +1,5 @@
 rules_version = '2';
+
 service firebase.storage {
   match /b/{bucket}/o {
 
@@ -10,24 +11,18 @@ service firebase.storage {
       return /databases/(default)/documents/users/$(request.auth.uid);
     }
 
-    function userDocExists() {
-      return signedIn() && exists(userDocPath());
+    function isAdmin() {
+      return signedIn()
+        && firestore.exists(userDocPath())
+        && firestore.get(userDocPath()).data.role == 'admin';
     }
 
-    function role() {
-      return userDocExists() ? get(userDocPath()).data.role : null;
-    }
-
-    function isAdminOrOffice() {
-      return userDocExists() && (
-        role() in ['admin', 'office', 'ADMIN', 'OFFICE', 'Admin', 'Office']
-      );
-    }
-
-    // Branding uploads (your code uses company/logo.png and company/icon.png)
-    match /company/{allPaths=**} {
-      allow read: if signedIn();
-      allow write: if isAdminOrOffice();
+    match /company/{fileName} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null;
+        && (fileName == "logo.png" || fileName == "icon.png")
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
     }
 
     match /{allPaths=**} {
