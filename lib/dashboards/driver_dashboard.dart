@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
-import '../widgets/dashboard_card.dart';
 
-// Screens
+// Driver-facing screens
 import '../legacy/screens/new_trip_screen.dart';
 import '../legacy/screens/new_expense_screen.dart';
 import '../legacy/screens/new_banking_screen.dart';
 import '../legacy/screens/driver_trips_summary_screen.dart';
 
+// Shared UI tile + grid
+import '../widgets/dashboard_card.dart';
 
 class DriverDashboard extends StatelessWidget {
   final Widget walletCard;
@@ -18,6 +19,7 @@ class DriverDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // IMPORTANT: No Scaffold here. HomeScreen owns the AppBar.
     final tiles = <DashboardCard>[
       DashboardCard(
         icon: Icons.add_road,
@@ -49,7 +51,7 @@ class DriverDashboard extends StatelessWidget {
       DashboardCard(
         icon: Icons.account_balance_wallet,
         title: 'Record Bank Deposit',
-        subtitle: 'Record today\'s banking',
+        subtitle: 'Record today’s banking',
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const NewBankingScreen()),
@@ -63,7 +65,9 @@ class DriverDashboard extends StatelessWidget {
         children: [
           walletCard,
           const SizedBox(height: 12),
-          Expanded(child: DashboardGrid(tiles: tiles)),
+          Expanded(
+            child: DashboardGrid(tiles: tiles),
+          ),
         ],
       ),
     );

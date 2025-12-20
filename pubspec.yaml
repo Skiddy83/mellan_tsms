@@ -111,7 +111,7 @@ flutter:
 flutter_icons:
   android: true
   ios: true
-  image_path: "assets/branding/mellan_icon.png"
+  image_path: "assets/branding/app_icon.png"
 
 flutter_native_splash:
   color: "#000000"        # black background

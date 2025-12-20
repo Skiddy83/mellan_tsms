@@ -31,7 +31,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _loadOnce();
   }
 
   @override
@@ -44,7 +44,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _loadOnce() async {
     setState(() => _loading = true);
     try {
       final branding = await CompanyBrandingService.instance.loadBrandingOnce();
@@ -99,52 +99,28 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
     }
   }
 
-  Future<void> _pickAndUploadLogo() async {
-    await _pickAndUploadImage(
-      isLogo: true,
-    );
-  }
-
-  Future<void> _pickAndUploadIcon() async {
-    await _pickAndUploadImage(
-      isLogo: false,
-    );
-  }
-
-  Future<void> _pickAndUploadImage({required bool isLogo}) async {
+  Future<void> _uploadLogo() async {
     final picker = ImagePicker();
     try {
       final picked = await picker.pickImage(
         source: ImageSource.gallery,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 80,
+        maxWidth: 1400,
+        maxHeight: 1400,
+        imageQuality: 85,
       );
       if (picked == null) return;
 
-      setState(() {
-        if (isLogo) {
-          _uploadingLogo = true;
-        } else {
-          _uploadingIcon = true;
-        }
-      });
+      setState(() => _uploadingLogo = true);
 
-      final url = isLogo
-          ? await CompanyBrandingService.instance.uploadLogo(picked)
-          : await CompanyBrandingService.instance.uploadIcon(picked);
+      // ✅ Returns HTTPS download URL
+      final httpsUrl = await CompanyBrandingService.instance.uploadLogo(picked);
 
       setState(() {
-        if (isLogo) {
-          _logoUrl = url;
-          _uploadingLogo = false;
-        } else {
-          _iconUrl = url;
-          _uploadingIcon = false;
-        }
+        _logoUrl = httpsUrl;
+        _uploadingLogo = false;
       });
 
-      // Save URLs in Firestore so preview persists
+      // ✅ Save URLs immediately so it persists after refresh
       await CompanyBrandingService.instance.saveCompanyInfo(
         name: _nameController.text.trim().isEmpty ? 'Mellan TSMS' : _nameController.text.trim(),
         address: _addressController.text.trim(),
@@ -157,20 +133,61 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Image uploaded successfully')),
+          const SnackBar(content: Text('Logo uploaded')),
         );
       }
-
-      await Future.delayed(const Duration(seconds: 1));
-      if (mounted) setState(() {});
     } catch (e) {
-      setState(() {
-        _uploadingLogo = false;
-        _uploadingIcon = false;
-      });
+      setState(() => _uploadingLogo = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error uploading image: $e')),
+          SnackBar(content: Text('Error uploading logo: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _uploadIcon() async {
+    final picker = ImagePicker();
+    try {
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+
+      setState(() => _uploadingIcon = true);
+
+      // ✅ Returns HTTPS download URL
+      final httpsUrl = await CompanyBrandingService.instance.uploadIcon(picked);
+
+      setState(() {
+        _iconUrl = httpsUrl;
+        _uploadingIcon = false;
+      });
+
+      // ✅ Save URLs immediately so it persists after refresh
+      await CompanyBrandingService.instance.saveCompanyInfo(
+        name: _nameController.text.trim().isEmpty ? 'Mellan TSMS' : _nameController.text.trim(),
+        address: _addressController.text.trim(),
+        phone: _phoneController.text.trim(),
+        email: _emailController.text.trim(),
+        website: _websiteController.text.trim(),
+        logoUrl: _logoUrl,
+        iconUrl: _iconUrl,
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Icon uploaded')),
+        );
+      }
+    } catch (e) {
+      setState(() => _uploadingIcon = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error uploading icon: $e')),
         );
       }
     }
@@ -270,7 +287,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
               const SizedBox(height: 12),
               if (kIsWeb)
                 const Text(
-                  'Note: Image picking uses the browser\'s file picker on web.',
+                  'Note: Image picking uses the browser file picker on web.',
                   style: TextStyle(fontSize: 11, color: Colors.black54),
                 ),
             ],
@@ -290,13 +307,13 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
             children: [
               const Text('Company Logo (wide)'),
               const SizedBox(height: 4),
-              _buildImagePreview(_logoUrl, placeholderText: 'No logo set'),
+              _preview(_logoUrl, placeholder: 'No logo set'),
             ],
           ),
         ),
         const SizedBox(width: 12),
         ElevatedButton.icon(
-          onPressed: _uploadingLogo ? null : _pickAndUploadLogo,
+          onPressed: _uploadingLogo ? null : _uploadLogo,
           icon: _uploadingLogo
               ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.upload),
@@ -316,13 +333,13 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
             children: [
               const Text('App Icon / Round Logo'),
               const SizedBox(height: 4),
-              _buildImagePreview(_iconUrl, placeholderText: 'No icon set'),
+              _preview(_iconUrl, placeholder: 'No icon set'),
             ],
           ),
         ),
         const SizedBox(width: 12),
         ElevatedButton.icon(
-          onPressed: _uploadingIcon ? null : _pickAndUploadIcon,
+          onPressed: _uploadingIcon ? null : _uploadIcon,
           icon: _uploadingIcon
               ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.upload),
@@ -332,23 +349,20 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
     );
   }
 
-  Widget _buildImagePreview(String? url, {required String placeholderText}) {
+  Widget _preview(String? url, {required String placeholder}) {
     const double size = 80;
 
     if (url == null || url.isEmpty) {
       return Container(
         width: size * 2,
         height: size,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
           color: Colors.grey.shade200,
           border: Border.all(color: Colors.black12),
         ),
-        alignment: Alignment.center,
-        child: Text(
-          placeholderText,
-          style: const TextStyle(fontSize: 11, color: Colors.black54),
-        ),
+        child: Text(placeholder, style: const TextStyle(fontSize: 11, color: Colors.black54)),
       );
     }
 
@@ -359,22 +373,13 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
         width: size * 2,
         height: size,
         fit: BoxFit.contain,
-        loadingBuilder: (context, child, loadingProgress) {
-          if (loadingProgress == null) return child;
-          return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-        },
-        errorBuilder: (context, error, stackTrace) {
-          return Container(
-            width: size * 2,
-            height: size,
-            color: Colors.grey.shade200,
-            alignment: Alignment.center,
-            child: const Text(
-              'Image not available',
-              style: TextStyle(fontSize: 11, color: Colors.black54),
-            ),
-          );
-        },
+        errorBuilder: (_, __, ___) => Container(
+          width: size * 2,
+          height: size,
+          alignment: Alignment.center,
+          color: Colors.grey.shade200,
+          child: const Text('Image not available', style: TextStyle(fontSize: 11, color: Colors.black54)),
+        ),
       ),
     );
   }

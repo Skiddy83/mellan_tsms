@@ -9,6 +9,8 @@ import 'package:mellan_tsms/services/fcm_service.dart';
 import 'package:mellan_tsms/services/company_branding_service.dart';
 import 'package:mellan_tsms/services/push_notifications_service.dart';
 import 'package:mellan_tsms/services/sync_service.dart';
+import 'package:mellan_tsms/widgets/app_brand.dart';
+
 
 // ✅ Refactored dashboards
 import '../../dashboards/driver_dashboard.dart';
@@ -233,15 +235,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            leading: branding?.iconUrl == null
-                ? const Icon(Icons.local_shipping)
-                : Padding(
+            leading: Padding(
               padding: const EdgeInsets.all(6.0),
-              child: CircleAvatar(
-                backgroundImage: NetworkImage(branding!.iconUrl!),
-                backgroundColor: Colors.transparent,
+              child: AppBrand.avatar(
+                companyIconUrl: branding?.iconUrl,
+                radius: 18,
               ),
             ),
+
             title: Text(
               titleBuffer.toString(),
               style: const TextStyle(fontSize: 15),
