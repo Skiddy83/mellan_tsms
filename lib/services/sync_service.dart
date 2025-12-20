@@ -66,14 +66,28 @@ class SyncService {
     await OfflineQueueService.instance.getPendingExpenses();
     if (pending.isEmpty) return;
 
+    // Ensure every offline item has a stable offlineId (idempotent sync)
+    for (var i = 0; i < pending.length; i++) {
+      final item = pending[i];
+      final id = item['offlineId'];
+      if (id == null || (id is String && id.isEmpty)) {
+        item['offlineId'] =
+            FirebaseFirestore.instance.collection('expenses').doc().id;
+      }
+    }
+    await OfflineQueueService.instance.savePendingExpenses(pending);
+
     final remaining = <Map<String, dynamic>>[];
 
     for (final offline in pending) {
       try {
         final payload = _expenseOfflineToFirestore(offline);
+        final offlineId = (payload['offlineId'] as String?) ??
+            (offline['offlineId'] as String);
         await FirebaseFirestore.instance
             .collection('expenses')
-            .add(payload);
+            .doc(offlineId)
+            .set(payload);
       } catch (e) {
         remaining.add(offline);
       }
@@ -107,14 +121,28 @@ class SyncService {
     await OfflineQueueService.instance.getPendingBanking();
     if (pending.isEmpty) return;
 
+    // Ensure every offline item has a stable offlineId (idempotent sync)
+    for (var i = 0; i < pending.length; i++) {
+      final item = pending[i];
+      final id = item['offlineId'];
+      if (id == null || (id is String && id.isEmpty)) {
+        item['offlineId'] =
+            FirebaseFirestore.instance.collection('banking').doc().id;
+      }
+    }
+    await OfflineQueueService.instance.savePendingBanking(pending);
+
     final remaining = <Map<String, dynamic>>[];
 
     for (final offline in pending) {
       try {
         final payload = _bankingOfflineToFirestore(offline);
+        final offlineId = (payload['offlineId'] as String?) ??
+            (offline['offlineId'] as String);
         await FirebaseFirestore.instance
             .collection('banking')
-            .add(payload);
+            .doc(offlineId)
+            .set(payload);
       } catch (e) {
         remaining.add(offline);
       }

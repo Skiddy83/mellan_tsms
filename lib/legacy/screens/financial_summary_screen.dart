@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart'; // for debugPrint
+// for debugPrint
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class FinancialSummaryScreen extends StatefulWidget {
@@ -502,7 +502,7 @@ class _FinancialSummaryScreenState extends State<FinancialSummaryScreen> {
         const SizedBox(height: 8),
 
         DropdownButtonFormField<String>(
-          value: _selectedDriverId ?? 'all',
+          initialValue: _selectedDriverId ?? 'all',
           decoration: const InputDecoration(
             labelText: 'Driver filter',
             border: OutlineInputBorder(),

@@ -279,7 +279,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                 DropdownMenuItem(value: 'office', child: Text('Office')),
                                 DropdownMenuItem(value: 'admin', child: Text('Admin')),
                               ],
-                              value: _selectedRole,
+                              initialValue: _selectedRole,
                               onChanged: (value) => setState(() => _selectedRole = value),
                               validator: (value) {
                                 if (!_isLoginMode && (value == null || value.isEmpty)) {

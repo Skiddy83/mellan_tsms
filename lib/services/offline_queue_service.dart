@@ -14,6 +14,7 @@ class OfflineQueueService {
 
   // -----------------------
   // Trips
+  // NOTE: pending items should include an 'offlineId' field for idempotent sync.
   // -----------------------
   Future<void> addPendingTrip(Map<String, dynamic> payload) async {
     final prefs = await SharedPreferences.getInstance();

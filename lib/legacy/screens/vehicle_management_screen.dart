@@ -81,7 +81,7 @@ class _VehicleManagementScreenState extends State<VehicleManagementScreen> {
               TextFormField(controller: capacityCtrl, decoration: const InputDecoration(labelText: 'Capacity (tons)'), keyboardType: TextInputType.number),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
-                value: selectedDriverId,
+                initialValue: selectedDriverId,
                 decoration: const InputDecoration(labelText: 'Assigned Driver (optional)'),
                 items: [
                   const DropdownMenuItem(value: null, child: Text('Not assigned')),
@@ -111,7 +111,7 @@ class _VehicleManagementScreenState extends State<VehicleManagementScreen> {
               };
               try {
                 if (isEdit) {
-                  await FirebaseFirestore.instance.collection('vehicles').doc(vehicle!['id']).update(data);
+                  await FirebaseFirestore.instance.collection('vehicles').doc(vehicle['id']).update(data);
                 } else {
                   await FirebaseFirestore.instance.collection('vehicles').add(data);
                 }

@@ -18,6 +18,7 @@ class FcmService {
 
   /// Call this after login (e.g. from HomeScreen initState).
   Future<void> initForCurrentUser() async {
+    log('✅ FCM initialized for current user');
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       log('FCM: No logged-in user, skipping FCM init.');

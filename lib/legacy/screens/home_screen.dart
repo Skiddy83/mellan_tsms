@@ -7,7 +7,6 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 
 import 'package:mellan_tsms/services/fcm_service.dart';
 import 'package:mellan_tsms/services/company_branding_service.dart';
-import 'package:mellan_tsms/services/push_notifications_service.dart';
 import 'package:mellan_tsms/services/sync_service.dart';
 import 'package:mellan_tsms/widgets/app_brand.dart';
 
@@ -59,8 +58,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _initConnectivity() async {
-    final result = await Connectivity().checkConnectivity();
-    final nowOnline = result != ConnectivityResult.none;
+    final results = await Connectivity().checkConnectivity();
+    final nowOnline = !results.contains(ConnectivityResult.none);
     if (mounted) setState(() => _online = nowOnline);
 
     if (nowOnline) {
@@ -112,10 +111,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
       if (role == 'driver' && driverId != null) {
         await _loadDriverWallet(driverId);
-      }
-
-      if (mounted) {
-        PushNotificationsService.instance.init(context);
       }
     } catch (e) {
       debugPrint('Error loading user context: $e');
