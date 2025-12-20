@@ -184,14 +184,18 @@ class _NewExpenseScreenState extends State<NewExpenseScreen> {
       final amount = double.tryParse(amountText) ?? 0.0;
 
       // OFFLINE-FRIENDLY PAYLOAD (no Timestamp / FieldValue)
+      final uid = FirebaseAuth.instance.currentUser?.uid;
       final offlineId = FirebaseFirestore.instance.collection('expenses').doc().id;
 
       final offlinePayload = <String, dynamic>{
+        'offlineId': offlineId,
+        'companyId': 'default',
+        'createdByUid': uid,
+        'source': isOnline ? 'online' : 'offline_pending',
         'driverId': driverId,
         'driverName': driverName,
         'vehicleId': vehicleId,
         'vehicleReg': vehicleReg,
-        'offlineId': offlineId,
         'dateString': _date.toIso8601String(),
         'expenseType': _expenseType,
         'amount': amount,
@@ -216,7 +220,7 @@ class _NewExpenseScreenState extends State<NewExpenseScreen> {
         await FirebaseFirestore.instance
             .collection('expenses')
             .doc(offlineId)
-            .set(firestorePayload);
+            .set(firestorePayload, SetOptions(merge: false));
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

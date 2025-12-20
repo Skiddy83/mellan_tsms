@@ -291,7 +291,12 @@ class _NewTripScreenState extends State<NewTripScreen> {
       final now = DateTime.now();
       final dateOnly = _dateOnly(_date);
 
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+
       final baseData = <String, dynamic>{
+        'companyId': 'default',
+        'createdByUid': uid,
+        'source': 'online',
         'driverId': _driverId,
         'driverName': _driverName ?? '',
         'vehicleId': _linkedVehicleId,

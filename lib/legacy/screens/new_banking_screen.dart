@@ -179,14 +179,18 @@ class _NewBankingScreenState extends State<NewBankingScreen> {
       final amount = double.tryParse(amountText) ?? 0.0;
 
       // OFFLINE-FRIENDLY payload
+      final uid = FirebaseAuth.instance.currentUser?.uid;
       final offlineId = FirebaseFirestore.instance.collection('banking').doc().id;
 
       final offlinePayload = <String, dynamic>{
+        'offlineId': offlineId,
+        'companyId': 'default',
+        'createdByUid': uid,
+        'source': isOnline ? 'online' : 'offline_pending',
         'driverId': driverId,
         'driverName': driverName,
         'vehicleId': vehicleId,
         'vehicleReg': vehicleReg,
-        'offlineId': offlineId,
         'dateString': _date.toIso8601String(),
         'bankAccount': _bankAccount,
         'amount': amount,
@@ -209,7 +213,7 @@ class _NewBankingScreenState extends State<NewBankingScreen> {
         await FirebaseFirestore.instance
             .collection('banking')
             .doc(offlineId)
-            .set(firestorePayload);
+            .set(firestorePayload, SetOptions(merge: false));
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
