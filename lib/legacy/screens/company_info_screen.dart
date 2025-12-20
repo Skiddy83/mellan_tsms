@@ -1,10 +1,8 @@
-import 'dart:typed_data';
-
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+
+import 'package:mellan_tsms/services/company_branding_service.dart';
 
 class CompanyInfoScreen extends StatefulWidget {
   const CompanyInfoScreen({super.key});
@@ -33,7 +31,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
   @override
   void initState() {
     super.initState();
-    _loadCompanyInfo();
+    _load();
   }
 
   @override
@@ -46,22 +44,18 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
     super.dispose();
   }
 
-  Future<void> _loadCompanyInfo() async {
+  Future<void> _load() async {
+    setState(() => _loading = true);
     try {
-      final doc = await FirebaseFirestore.instance
-          .collection('settings')
-          .doc('company')
-          .get();
-
-      if (doc.exists) {
-        final data = doc.data() as Map<String, dynamic>;
-        _nameController.text = data['name'] as String? ?? '';
-        _addressController.text = data['address'] as String? ?? '';
-        _phoneController.text = data['phone'] as String? ?? '';
-        _emailController.text = data['email'] as String? ?? '';
-        _websiteController.text = data['website'] as String? ?? '';
-        _logoUrl = data['logoUrl'] as String?;
-        _iconUrl = data['iconUrl'] as String?;
+      final branding = await CompanyBrandingService.instance.loadBrandingOnce();
+      if (branding != null) {
+        _nameController.text = branding.name;
+        _addressController.text = branding.address ?? '';
+        _phoneController.text = branding.phone ?? '';
+        _emailController.text = branding.email ?? '';
+        _websiteController.text = branding.website ?? '';
+        _logoUrl = branding.logoUrl;
+        _iconUrl = branding.iconUrl;
       }
     } catch (e) {
       if (mounted) {
@@ -70,31 +64,24 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
+      if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _saveCompanyInfo() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_formKey.currentState?.validate() != true) return;
 
     setState(() => _saving = true);
-
     try {
-      await FirebaseFirestore.instance
-          .collection('settings')
-          .doc('company')
-          .set({
-        'name': _nameController.text.trim(),
-        'address': _addressController.text.trim(),
-        'phone': _phoneController.text.trim(),
-        'email': _emailController.text.trim(),
-        'website': _websiteController.text.trim(),
-        'logoUrl': _logoUrl,
-        'iconUrl': _iconUrl,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      await CompanyBrandingService.instance.saveCompanyInfo(
+        name: _nameController.text.trim(),
+        address: _addressController.text.trim(),
+        phone: _phoneController.text.trim(),
+        email: _emailController.text.trim(),
+        website: _websiteController.text.trim(),
+        logoUrl: _logoUrl,
+        iconUrl: _iconUrl,
+      );
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -112,39 +99,19 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
     }
   }
 
-  // Save URLs to Firestore immediately after upload (so preview works even after refresh)
-  Future<void> _saveBrandingUrls() async {
-    await FirebaseFirestore.instance
-        .collection('settings')
-        .doc('company')
-        .set({
-      'logoUrl': _logoUrl,
-      'iconUrl': _iconUrl,
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-  }
-
   Future<void> _pickAndUploadLogo() async {
     await _pickAndUploadImage(
-      storagePath: 'company/logo.png',
-      onUploadingFlag: (v) => _uploadingLogo = v,
-      onUrlSaved: (url) => _logoUrl = url,
+      isLogo: true,
     );
   }
 
   Future<void> _pickAndUploadIcon() async {
     await _pickAndUploadImage(
-      storagePath: 'company/icon.png',
-      onUploadingFlag: (v) => _uploadingIcon = v,
-      onUrlSaved: (url) => _iconUrl = url,
+      isLogo: false,
     );
   }
 
-  Future<void> _pickAndUploadImage({
-    required String storagePath,
-    required void Function(bool) onUploadingFlag,
-    required void Function(String) onUrlSaved,
-  }) async {
+  Future<void> _pickAndUploadImage({required bool isLogo}) async {
     final picker = ImagePicker();
     try {
       final picked = await picker.pickImage(
@@ -155,26 +122,38 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
       );
       if (picked == null) return;
 
-      Uint8List bytes = await picked.readAsBytes();
-
-      setState(() => onUploadingFlag(true));
-
-      final ref = FirebaseStorage.instance.ref().child(storagePath);
-      final task = ref.putData(
-        bytes,
-        SettableMetadata(contentType: 'image/png'),
-      );
-
-      await task.whenComplete(() {});
-
-      final url = await ref.getDownloadURL();
-
       setState(() {
-        onUrlSaved(url);
-        onUploadingFlag(false);
+        if (isLogo) {
+          _uploadingLogo = true;
+        } else {
+          _uploadingIcon = true;
+        }
       });
 
-      await _saveBrandingUrls(); // Save URL to Firestore immediately
+      final url = isLogo
+          ? await CompanyBrandingService.instance.uploadLogo(picked)
+          : await CompanyBrandingService.instance.uploadIcon(picked);
+
+      setState(() {
+        if (isLogo) {
+          _logoUrl = url;
+          _uploadingLogo = false;
+        } else {
+          _iconUrl = url;
+          _uploadingIcon = false;
+        }
+      });
+
+      // Save URLs in Firestore so preview persists
+      await CompanyBrandingService.instance.saveCompanyInfo(
+        name: _nameController.text.trim().isEmpty ? 'Mellan TSMS' : _nameController.text.trim(),
+        address: _addressController.text.trim(),
+        phone: _phoneController.text.trim(),
+        email: _emailController.text.trim(),
+        website: _websiteController.text.trim(),
+        logoUrl: _logoUrl,
+        iconUrl: _iconUrl,
+      );
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -182,11 +161,13 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
         );
       }
 
-      // Small delay to give Firebase time to make the image available
-      await Future.delayed(const Duration(seconds: 2));
-      if (mounted) setState(() {}); // Force rebuild preview
+      await Future.delayed(const Duration(seconds: 1));
+      if (mounted) setState(() {});
     } catch (e) {
-      setState(() => onUploadingFlag(false));
+      setState(() {
+        _uploadingLogo = false;
+        _uploadingIcon = false;
+      });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error uploading image: $e')),
@@ -198,9 +179,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Company Information'),
-      ),
+      appBar: AppBar(title: const Text('Company Information')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
@@ -210,11 +189,10 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Company Details',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
+              const Text('Company Details',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               const SizedBox(height: 12),
+
               TextFormField(
                 controller: _nameController,
                 decoration: const InputDecoration(
@@ -224,6 +202,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
                 validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
               ),
               const SizedBox(height: 10),
+
               TextFormField(
                 controller: _addressController,
                 maxLines: 2,
@@ -233,6 +212,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
                 ),
               ),
               const SizedBox(height: 10),
+
               TextFormField(
                 controller: _phoneController,
                 decoration: const InputDecoration(
@@ -241,6 +221,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
                 ),
               ),
               const SizedBox(height: 10),
+
               TextFormField(
                 controller: _emailController,
                 decoration: const InputDecoration(
@@ -249,6 +230,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
                 ),
               ),
               const SizedBox(height: 10),
+
               TextFormField(
                 controller: _websiteController,
                 decoration: const InputDecoration(
@@ -256,17 +238,19 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
                   border: OutlineInputBorder(),
                 ),
               ),
+
               const SizedBox(height: 24),
               const Divider(),
               const SizedBox(height: 12),
-              const Text(
-                'Branding',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
+
+              const Text('Branding',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               const SizedBox(height: 8),
+
               _buildLogoRow(),
               const SizedBox(height: 16),
               _buildIconRow(),
+
               const SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
@@ -282,6 +266,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
                   label: Text(_saving ? 'Saving...' : 'Save'),
                 ),
               ),
+
               const SizedBox(height: 12),
               if (kIsWeb)
                 const Text(
@@ -310,20 +295,12 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
           ),
         ),
         const SizedBox(width: 12),
-        Column(
-          children: [
-            ElevatedButton.icon(
-              onPressed: _uploadingLogo ? null : _pickAndUploadLogo,
-              icon: _uploadingLogo
-                  ? const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-                  : const Icon(Icons.upload),
-              label: Text(_uploadingLogo ? 'Uploading...' : 'Upload Logo'),
-            ),
-          ],
+        ElevatedButton.icon(
+          onPressed: _uploadingLogo ? null : _pickAndUploadLogo,
+          icon: _uploadingLogo
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.upload),
+          label: Text(_uploadingLogo ? 'Uploading...' : 'Upload Logo'),
         ),
       ],
     );
@@ -344,20 +321,12 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
           ),
         ),
         const SizedBox(width: 12),
-        Column(
-          children: [
-            ElevatedButton.icon(
-              onPressed: _uploadingIcon ? null : _pickAndUploadIcon,
-              icon: _uploadingIcon
-                  ? const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-                  : const Icon(Icons.upload),
-              label: Text(_uploadingIcon ? 'Uploading...' : 'Upload Icon'),
-            ),
-          ],
+        ElevatedButton.icon(
+          onPressed: _uploadingIcon ? null : _pickAndUploadIcon,
+          icon: _uploadingIcon
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.upload),
+          label: Text(_uploadingIcon ? 'Uploading...' : 'Upload Icon'),
         ),
       ],
     );
@@ -401,7 +370,7 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
             color: Colors.grey.shade200,
             alignment: Alignment.center,
             child: const Text(
-              'Still loading...',
+              'Image not available',
               style: TextStyle(fontSize: 11, color: Colors.black54),
             ),
           );
