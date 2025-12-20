@@ -7,30 +7,44 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    function userDocPath() {
-      return /databases/(default)/documents/users/$(request.auth.uid);
+    function userDoc() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid));
+    }
+
+    function userExists() {
+      return signedIn() && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid));
+    }
+
+    function myRole() {
+      return userExists() ? (userDoc().data.role ?? 'driver') : 'driver';
     }
 
     function isAdmin() {
-      return signedIn()
-        && firestore.exists(userDocPath())
-        && firestore.get(userDocPath()).data.role == 'admin';
+      return signedIn() && userExists() && myRole() == 'admin';
     }
 
+    function isImage() {
+      return request.resource.contentType.matches('image/.*');
+    }
+
+    function smallEnough() {
+      // 5 MB
+      return request.resource.size < 5 * 1024 * 1024;
+    }
+
+    // Brand assets (your current app paths)
     match /company/{fileName} {
-      // Anyone signed in can read branding images
       allow read: if signedIn();
-
-      // Only admin can upload logo/icon, only images, max 5MB
-      allow write: if (
-        isAdmin() &&
-        (fileName == "logo.png" || fileName == "icon.png") &&
-        request.resource.size < 5 * 1024 * 1024 &&
-        request.resource.contentType.matches("image/.*")
-      );
+      allow write: if isAdmin() && isImage() && smallEnough();
     }
 
-    // Default deny
+    // Future-proof (tenant-ready) pattern if you later move to companies/{companyId}/branding/
+    match /companies/{companyId}/branding/{fileName} {
+      allow read: if signedIn();
+      allow write: if isAdmin() && isImage() && smallEnough();
+    }
+
+    // DEFAULT DENY
     match /{allPaths=**} {
       allow read, write: if false;
     }

@@ -3,101 +3,164 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // -------- Helpers --------
+    // ------------------------
+    // Helpers
+    // ------------------------
     function signedIn() {
       return request.auth != null;
     }
 
-    function userPath() {
-      return /databases/$(database)/documents/users/$(request.auth.uid);
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
     function userExists() {
-      return signedIn() && exists(userPath());
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
-    function userDoc() {
-      return userExists() ? get(userPath()).data : null;
-    }
-
-    function role() {
-      return (userDoc() != null && userDoc().role != null)
-        ? userDoc().role
-        : 'driver';
+    function myRole() {
+      return userExists() && ('role' in userDoc().data)
+              ? userDoc().data.role
+              : 'driver';
     }
 
     function isAdmin() {
-      return signedIn() && role() == 'admin';
+      return signedIn() && userExists() && myRole() == 'admin';
     }
 
     function isOffice() {
-      return signedIn() && (role() == 'office' || role() == 'accountant');
+      return signedIn() && userExists() && myRole() == 'office';
     }
 
+    function isAccountant() {
+      return signedIn() && userExists() && myRole() == 'accountant';
+    }
+
+    // "Staff" = any non-driver back-office roles
     function isStaff() {
-      return signedIn() && (isAdmin() || isOffice());
+      return isAdmin() || isOffice() || isAccountant();
     }
 
     function myDriverId() {
-      return userDoc() != null ? userDoc().driverId : null;
+      return (signedIn() && userExists()) ? userDoc().data.driverId : null;
     }
 
     function matchesMyDriverId(data) {
-      return signedIn() && myDriverId() != null && data.driverId == myDriverId();
+      return (myDriverId() != null) && (data.driverId == myDriverId());
     }
 
-    // -------- USERS (NO recursion) --------
+    // ------------------------
+    // USERS
+    // ------------------------
     match /users/{uid} {
-      // user can always read self; admin can read all
-      allow read: if signedIn() && (uid == request.auth.uid || isAdmin());
+      // Users can read their own profile; admins can read all.
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
 
-      allow create: if signedIn() && (uid == request.auth.uid || isAdmin());
+      // Users may create their own profile doc (first login).
+      allow create: if signedIn() && request.auth.uid == uid;
 
+      // Users can update only limited self-fields.
+      // Admin can update any user.
       allow update: if signedIn() && (
         isAdmin() ||
-        (uid == request.auth.uid &&
-          request.resource.data.diff(resource.data).changedKeys()
-            .hasOnly(['fcmTokens', 'lastLoginAt', 'displayName'])
-        )
+        (request.auth.uid == uid && request.resource.data.diff(resource.data).changedKeys()
+          .hasOnly(['displayName', 'photoURL', 'lastLoginAt', 'fcmTokens', 'driverId', 'vehicleId']))
       );
 
+      // Deleting users should be admin-only.
       allow delete: if isAdmin();
     }
 
-    // -------- DRIVERS --------
+    // ------------------------
+    // DRIVERS (optional table)
+    // ------------------------
     match /drivers/{driverId} {
-      allow read: if signedIn() && (isStaff() || (myDriverId() != null && driverId == myDriverId()));
-      allow create, update, delete: if isStaff();
+      allow read: if signedIn() && (isStaff() || (myDriverId() == driverId));
+      allow write: if isStaff();
     }
 
-    // -------- TRIPS --------
-    match /trips/{docId} {
-      allow read: if signedIn() && (isStaff() || matchesMyDriverId(resource.data));
-      allow create: if signedIn() && (isStaff() || (request.resource.data.driverId != null && matchesMyDriverId(request.resource.data)));
-      allow update, delete: if signedIn() && (isStaff() || (matchesMyDriverId(resource.data) && matchesMyDriverId(request.resource.data)));
+    // ------------------------
+    // FINANCIAL DATA (TSMS)
+    // trips / expenses / banking
+    // ------------------------
+    function canDriverCreateForSelf() {
+      // Driver can only create docs for their own driverId
+      return signedIn()
+        && userExists()
+        && myRole() == 'driver'
+        && request.resource.data.keys().hasAny(['driverId'])
+        && request.resource.data.driverId == myDriverId();
     }
 
-    // -------- EXPENSES --------
-    match /expenses/{docId} {
-      allow read: if signedIn() && (isStaff() || matchesMyDriverId(resource.data));
-      allow create: if signedIn() && (isStaff() || (request.resource.data.driverId != null && matchesMyDriverId(request.resource.data)));
-      allow update, delete: if signedIn() && (isStaff() || (matchesMyDriverId(resource.data) && matchesMyDriverId(request.resource.data)));
+    function staffCanReadAll() {
+      return signedIn() && isStaff();
     }
 
-    // -------- BANKING --------
-    match /banking/{docId} {
-      allow read: if signedIn() && (isStaff() || matchesMyDriverId(resource.data));
-      allow create: if signedIn() && (isStaff() || (request.resource.data.driverId != null && matchesMyDriverId(request.resource.data)));
-      allow update, delete: if signedIn() && (isStaff() || (matchesMyDriverId(resource.data) && matchesMyDriverId(request.resource.data)));
+    function driverCanReadOwn(resourceData) {
+      return signedIn() && userExists() && myRole() == 'driver' && matchesMyDriverId(resourceData);
     }
 
-    // -------- COMPANY BRANDING --------
+    match /trips/{tripId} {
+      allow read: if staffCanReadAll() || driverCanReadOwn(resource.data);
+      allow create: if isStaff() || canDriverCreateForSelf();
+      // For money records: updates/deletes are staff-only (prevents disputes)
+      allow update, delete: if isStaff();
+    }
+
+    match /expenses/{expenseId} {
+      allow read: if staffCanReadAll() || driverCanReadOwn(resource.data);
+      allow create: if isStaff() || canDriverCreateForSelf();
+      allow update, delete: if isStaff();
+    }
+
+    match /banking/{bankingId} {
+      allow read: if staffCanReadAll() || driverCanReadOwn(resource.data);
+      allow create: if isStaff() || canDriverCreateForSelf();
+      allow update, delete: if isStaff();
+    }
+
+    // ------------------------
+    // COMPANY BRANDING
+    // ------------------------
     match /companyBranding/{docId} {
       allow read: if signedIn();
       allow write: if isAdmin();
     }
 
-    // -------- DEFAULT DENY --------
+    // ------------------------
+    // OTHER APP COLLECTIONS (safe defaults)
+    // You can expand/adjust later without opening security holes.
+    // ------------------------
+    match /vehicles/{vehicleId} {
+      // drivers may need to read vehicles; keep write staff-only
+      allow read: if signedIn();
+      allow write: if isStaff();
+    }
+
+    match /settings/{doc=**} {
+      // settings typically: bank list, expense categories, materials, etc.
+      allow read: if signedIn();
+      allow write: if isStaff();
+    }
+
+    match /bankSettings/{doc=**} {
+      allow read: if signedIn();
+      allow write: if isStaff();
+    }
+
+    match /expenseCategories/{doc=**} {
+      allow read: if signedIn();
+      allow write: if isStaff();
+    }
+
+    match /materials/{doc=**} {
+      allow read: if signedIn();
+      allow write: if isStaff();
+    }
+
+    // ------------------------
+    // DEFAULT DENY
+    // ------------------------
     match /{document=**} {
       allow read, write: if false;
     }
